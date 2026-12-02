@@ -21,5 +21,12 @@
   result.next.sync[envelope.keyId]={revision:envelope.revision,hash};
   result.next.imports=[...new Set([...d.imports,...payload.sourceHashes])];return result;
  }
- const api={checkManifest,apply};if(typeof module!=='undefined')module.exports=api;root.SalonProtocol=api;
+ // Use only after the client has verified the manifest, envelope hash and decryption.
+ function applyPublished(db,payload,envelope,hash){
+  const first=apply(db,payload,envelope,hash);
+  if(!first.blocked||payload.sharing?.mode!=='store-all')return first;
+  const corrected=apply(db,payload,envelope,hash,true);
+  return {...corrected,autoCorrected:corrected.conflicts.length};
+ }
+ const api={checkManifest,apply,applyPublished};if(typeof module!=='undefined')module.exports=api;root.SalonProtocol=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

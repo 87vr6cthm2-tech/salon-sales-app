@@ -35,3 +35,15 @@ test('RSA/AES round trip, wrong recipient, metadata and ciphertext tamper fail',
  const p=payload([record()]),e=await E.encrypt(p,pub,1,null);assert.deepEqual(await E.decrypt(e,priv),p);assert(!JSON.stringify(e).includes('sales'));
  await assert.rejects(E.encrypt(p,priv,1,null));await assert.rejects(E.decrypt({...e,revision:2},priv));await assert.rejects(E.decrypt({...e,keyId:'f'.repeat(64)},priv));await assert.rejects(E.decrypt({...e,ciphertext:(e.ciphertext[0]==='A'?'B':'A')+e.ciphertext.slice(1)},priv));
 });
+
+test('verified scoped delivery auto-corrects without changing unrelated values or input',()=>{
+ const old=C.merge(null,[record(100),record(70,2)]).next;
+ const p={...payload([record(200),record(300,3)]),sharing:{mode:'store-all',store:'funabori'}};
+ const result=S.applyPublished(old,p,envelope,h);
+ assert.equal(result.autoCorrected,1);assert.equal(result.next.records[0].values.sales,200);
+ assert.equal(result.next.records[1].values.sales,70);assert.equal(result.next.records.length,3);
+ assert.equal(old.records[0].values.sales,100);assert.equal(result.next.sync[keyId].revision,1);
+ assert.equal(S.applyPublished(old,payload([record(200)]),envelope,h).blocked,true);
+ assert.throws(()=>S.applyPublished(old,{...p,sharing:{mode:'store-all',store:'mizue'}},envelope,h));
+ assert.throws(()=>S.applyPublished(result.next,p,envelope,h));
+});

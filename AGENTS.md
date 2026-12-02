@@ -15,7 +15,7 @@ When the user uploads Excel files and asks to update SALON NOTE, complete the fo
 2. Validate `kty`, modulus size and absence of `d`, `p`, `q`, `dp`, `dq`, `qi`. Compute the recipient ID with `SalonCrypto.keyId`.
 3. Store the public JWK (only `SalonCrypto.publicOnly` fields) and the explicitly chosen store ID in `sync-recipient.json`: `{ "version": 2, "store": "funabori", "publicKey": { ... } }`. Use the user's actual provided key, never a temporary or generated key.
 4. The owner has authorized the same store and all staff actuals for enrolled staff devices. Maintain `sync-recipients.json` version 1 with `{keyId, store, scope:"store-all", enabled:true, publicKey}` entries. Keep the owner entry and existing histories. Register only actual public keys supplied for this purpose via the owner; never guess recipients. Never share private keys. No staff device is enrolled merely by opening the URL.
-5. On enrollment, send the available historical workbooks to the new device with `--scope store-all`; this migrates its personal view only after successful delivery and preserves its records. Conflicting existing values still require review. Do not delete local data to bypass conflicts.
+5. On enrollment, send the available historical workbooks to the new device with `--scope store-all`; this migrates its personal view only after successful delivery and preserves its records. Verified store-all deliveries automatically apply corrections after preserving a local backup. Legacy unscoped deliveries still require review. Do not delete local data to bypass conflicts.
 
 ## Each upload
 
@@ -28,7 +28,7 @@ In the dedicated SALON NOTE conversation, an Excel attachment by itself is a req
 4. Inspect per-workbook store/staff coverage, latest actual periods, and record counts. A recognized store or staff sheet must yield records of that kind; a successful store-only import cannot satisfy a staff upload. Do not alter values or infer missing metrics. Fix a recognized parser defect and test before proceeding; otherwise report the specific unsupported layout.
 5. Ensure the output contains only encrypted envelopes and the public manifest. Publish both files in ONE Git tree/commit rooted at the fetched main commit, preserving all existing history and unrelated paths. Update the branch with `expected_sha` and no force. Do not put plaintext in commit messages.
 6. If the branch lease fails, fetch the new head and manifest and regenerate the update. Never force-push over concurrent work. If identical source hashes are sent again, the receiver treats already-applied sources as duplicates.
-7. Report the committed revision and link, and distinguish publication from confirmed iPhone receipt. The iPhone syncs when open/foregrounded; no second file selection is required. Existing-value conflicts require the phone user to review; do not claim they were silently overwritten.
+7. Report the committed revision and link, and distinguish publication from confirmed iPhone receipt. The iPhone syncs when open/foregrounded; no second file selection is required. Verified store-all deliveries auto-apply corrections after local backup. Legacy unscoped deliveries still require review. Never claim the phone received a delivery without evidence.
 
 ## Testing
 

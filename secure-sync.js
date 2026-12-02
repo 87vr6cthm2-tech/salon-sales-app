@@ -1,7 +1,7 @@
 'use strict';
 (function(){
  const C=window.SalonData,E=window.SalonCrypto,P=window.SalonProtocol;
- const PRIVATE='salon-note-sync-private-key-v1';let busy=false,pending=null;
+ const PRIVATE='salon-note-sync-private-key-v1',CORRECTION_BACKUP=C.KEY+'-before-auto-correction';let busy=false,pending=null;
  const $=id=>document.getElementById(id),notify=t=>{$('sync-status').textContent=t;const hint=$('sync-indicator');if(hint)hint.textContent=t.startsWith('同期済み')?'同期済み':t.includes('初回設定')?'同期の初回設定が必要です':t.includes('相違')?'更新内容の確認が必要です':t.includes('できません')?'同期を確認してください':'同期設定は「設定・データ管理」から';};
  function download(name,text){const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
  async function getText(url,max){const r=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error'});if(r.status===404)return null;if(!r.ok)throw Error('通信エラー '+r.status);if(Number(r.headers.get('content-length'))>max)throw Error('同期ファイルが大きすぎます');const s=await r.text();if(s.length>max)throw Error('同期ファイルが大きすぎます');return s}
@@ -24,18 +24,24 @@
    const privateJwk=JSON.parse(raw),id=await E.keyId(privateJwk),base='./sync/'+id+'/';
    const text=await getText(base+'manifest.json?t='+Date.now(),2_000_000);if(text===null){notify('初回設定済み。ChatGPTからの更新待ちです');return}
    const manifest=JSON.parse(text);P.checkManifest(manifest,id,C.read().sync[id]);
-   let changes=0;
+   let changes=0,corrections=0;
    for(const item of manifest.updates){
     if(item.revision<=(C.read().sync[id]?.revision||0))continue;
     const body=await getText(base+item.hash+'.json',8_000_000);if(body===null)throw Error('更新ファイルの公開待ちです。後で再試行します');
     if(await E.hash(body)!==item.hash)throw Error('更新ファイルの整合性を確認できません');
     const envelope=JSON.parse(body);if(envelope.keyId!==id||envelope.revision!==item.revision)throw Error('宛先・更新番号が一致しません');
     const payload=await E.decrypt(envelope,privateJwk);
-    const result=P.apply(C.read(),payload,envelope,item.hash);
+    const before=C.read();
+    const result=P.applyPublished(before,payload,envelope,item.hash);
     if(result.blocked){pending={payload,envelope,hash:item.hash};showConflict(result);notify('既存値との相違 '+result.conflicts.length+'件を確認してください');return}
+    if(result.autoCorrected){
+     // Keep the previous values and revision locally; stop if backup cannot be written.
+     localStorage.setItem(CORRECTION_BACKUP,JSON.stringify(before));
+     corrections+=result.autoCorrected;
+    }
     C.save(result.next);changes+=result.changes;
    }
-   notify('同期済み'+(C.read().accessMode==='shared'?'（店舗・全スタッフ共有）':'')+'：'+manifest.updates.length+'回の更新を確認（今回 '+changes+'項目）');
+   notify('同期済み'+(C.read().accessMode==='shared'?'（店舗・全スタッフ共有）':'')+'：'+manifest.updates.length+'回の更新を確認（今回 '+changes+'項目'+(corrections?'・自動修正 '+corrections+'項目':'')+'）');
   }catch(e){notify('同期できません：'+e.message)}finally{busy=false}
  }
  async function publicKey(){
@@ -62,12 +68,13 @@
  function init(){
   const host=document.querySelector('.settings-tools');if(!host)return;
   const wrap=document.createElement('section');wrap.className='sync-settings';
-  wrap.innerHTML='<strong>非公開データの自動同期</strong><p>スタッフの方も、このスマホの公開鍵を木村さんへ送り、登録を依頼してください。登録後は店舗・全スタッフの実績が届きます。以前の本人用データは保持します。</p><p id="sync-status" role="status"></p><div id="sync-conflicts"></div><button id="sync-setup">このスマホを同期登録（公開鍵）</button> <button id="sync-backup">秘密鍵バックアップ</button> <label class="upload">秘密鍵を復元<input id="sync-restore" type="file" accept=".json"></label> <button id="sync-now">今すぐ同期</button><textarea id="sync-public" hidden readonly aria-label="ChatGPTに送る公開鍵" style="width:100%;height:90px;box-sizing:border-box"></textarea><p class="muted">公開鍵だけをChatGPTに送ってください。秘密鍵は端末変更時の復元に必要です。画面を開いた時・戻った時・表示中の約60秒ごとに更新を確認します。</p>';
+  wrap.innerHTML='<strong>非公開データの自動同期</strong><p>スタッフの方も、このスマホの公開鍵を木村さんへ送り、登録を依頼してください。登録後は店舗・全スタッフの実績が届きます。以前の本人用データは保持します。</p><p id="sync-status" role="status"></p><div id="sync-conflicts"></div><button id="sync-setup">このスマホを同期登録（公開鍵）</button> <button id="sync-backup">秘密鍵バックアップ</button> <label class="upload">秘密鍵を復元<input id="sync-restore" type="file" accept=".json"></label> <button id="sync-now">今すぐ同期（予備）</button> <button id="sync-correction-backup">自動修正前の実績バックアップ</button><textarea id="sync-public" hidden readonly aria-label="ChatGPTに送る公開鍵" style="width:100%;height:90px;box-sizing:border-box"></textarea><p class="muted">公開鍵だけをChatGPTに送ってください。秘密鍵は端末変更時の復元に必要です。画面を開いた時・戻った時・表示中の約20秒ごとに自動で更新します。登録済み端末向けの配信は修正値も自動反映し、変更前の実績をこの端末に保存します。</p>';
   host.append(wrap);$('sync-setup').onclick=setup;$('sync-now').onclick=()=>{if(pending){$('app-settings').open=true;$('sync-conflicts').scrollIntoView({block:'center',behavior:'smooth'});notify('既存値との相違があります。黒い「確認してExcelの数値を反映」ボタンから確認してください');}else retrieve();};
+  $('sync-correction-backup').onclick=()=>{try{const raw=localStorage.getItem(CORRECTION_BACKUP);if(!raw)throw Error('自動修正前のバックアップはまだありません');download('salon-note-before-auto-correction.json',raw);notify('自動修正前の実績バックアップを保存してください')}catch(e){notify(e.message)}};
   $('sync-backup').onclick=()=>{try{const raw=localStorage.getItem(PRIVATE);if(!raw)throw Error('先に初回設定してください');download('salon-note-private-key-BACKUP.json',raw);notify('秘密鍵を「ファイル」に保存してください。ChatGPTやGitHubへ送らないでください')}catch(e){notify(e.message)}};
   $('sync-restore').onchange=e=>{const file=e.target.files[0];e.target.value='';restore(file)};
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)retrieve()});window.addEventListener('online',retrieve);window.addEventListener('pageshow',retrieve);
-  setInterval(()=>{if(!document.hidden)retrieve()},60000);retrieve();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)retrieve()});window.addEventListener('online',retrieve);window.addEventListener('pageshow',retrieve);window.addEventListener('focus',retrieve);
+  setInterval(()=>{if(!document.hidden)retrieve()},20000);retrieve();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
