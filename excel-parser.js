@@ -34,7 +34,7 @@
      if(kind==='売上'){
       if(month(rows[i][1])!==1||month(rows[i][2])!==2)throw Error(title+' '+name+' スタッフ売上の月見出しを確認してください');
       let end=i+1;while(end<rows.length&&!names.has(norm(rows[end][0])))end++;
-      const fields={'技術':'named','店販':'retail','総売':'total','次回予約率':'reservation'};
+      const fields={'技術':'named','店販':'retail','総売':'total','総売上(フリー込み)':'totalWithFree','次回予約率':'reservation'};
       for(let j=i+1;j<end;j++){const k=fields[norm(rows[j][0])];if(!k)continue;for(let c=1;c<=12;c++){
        const headerMonth=month(rows[i][c])??month(rows.find(r=>month(r[1])===1&&month(r[12])===12)?.[c]);if(headerMonth!==c)throw Error('月見出しが確認できません');
        set(y,c,name,k,rows[j][c],k==='reservation');

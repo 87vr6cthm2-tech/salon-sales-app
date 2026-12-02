@@ -3,7 +3,7 @@
  const KEY='salon-note-funabori-dashboard-v2';
  const STAFF=['木村','山岸','中村','藤野','関根'];
  const STORE=['sales','technical','retail','customers','newCustomers','reservation','productivityTechnical','productivityTotal','dailyFte','ticket','technicalTicket','prevSales','prevTechnical','retailRatio','lostCustomers','retentionCumulative'];
- const PERSON=['named','retail','total','namedCustomers','yearOverYear','totalCustomers','freeCustomers','newCustomers','newNamedCustomers','reservation','lostCustomers','retentionNew','retentionNewReturn','retentionRepeat','retentionRegular','retentionReturn','retentionCumulative'];
+ const PERSON=['named','retail','total','totalWithFree','namedCustomers','yearOverYear','totalCustomers','freeCustomers','newCustomers','newNamedCustomers','reservation','lostCustomers','retentionNew','retentionNewReturn','retentionRepeat','retentionRegular','retentionReturn','retentionCumulative'];
  const clone=x=>JSON.parse(JSON.stringify(x));
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const plain=x=>x&&typeof x==='object'&&!Array.isArray(x);
