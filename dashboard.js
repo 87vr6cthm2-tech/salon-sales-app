@@ -23,16 +23,73 @@ function loadView(){
  for(const y of years){const o=add(year,'option','',y+'年');o.value=String(y)}year.value=years.includes(Number(oldYear))?oldYear:String(years.at(-1));
  data=C.project(database,store.value,Number(year.value));const prior=C.project(database,store.value,Number(year.value)-1);for(const r of data.storeMonthly.months){const p=prior.storeMonthly.months.find(x=>x.month===r.month);if(p){r.prevSales=p.sales;r.prevTechnical=p.technical}}render();
 }
-function render(){const personal=data?.accessMode==='personal'&&data.staff.length===1; if(personal)tab='staff'; $('storeTab').style.display=personal?'none':''; $('staffTab').style.display=personal?'none':''; const period=$('period'),old=period.value;period.replaceChildren();const dates=tab==='store'?(data?.storeMonthly?.months||[]):(data?.staff?.flatMap(x=>x.months)||[]);const months=[...new Set(dates.map(r=>Number(r.month)))].sort((a,b)=>a-b);for(const m of months){const x=add(period,'option','',m+'月');x.value=String(m)}period.value=[...period.options].some(x=>x.value===old)?old:String(months[months.length-1]||'');$('storeTab').classList.toggle('active',tab==='store');$('staffTab').classList.toggle('active',tab==='staff');show()}
+function render(){const personal=data?.accessMode==='personal'&&data.staff.length===1; if(personal)tab='staff'; $('storeTab').style.display=personal?'none':''; $('staffTab').style.display=personal?'none':''; const period=$('period'),old=period.value;period.replaceChildren();const dates=tab==='store'?(data?.storeMonthly?.months||[]):(data?.staff?.flatMap(x=>x.months)||[]);const months=[...new Set(dates.map(r=>Number(r.month)))].sort((a,b)=>a-b);if(tab==='store'&&months.length){const all=add(period,'option','','登録月の累計');all.value='all'}for(const m of months){const x=add(period,'option','',m+'月');x.value=String(m)}period.value=[...period.options].some(x=>x.value===old)?old:String(months[months.length-1]||'');$('storeTab').classList.toggle('active',tab==='store');$('staffTab').classList.toggle('active',tab==='staff');show()}
 function show(){const body=$('body');body.replaceChildren();$('viewTitle').textContent=tab==='store'?(names[$('store-select').value]||$('store-select').value)+' 店舗実績':'スタイリスト別実績';$('viewSub').textContent=tab==='store'?'月末締め（登録された月のみ表示）':'15日締め。店舗集計とは締め日が異なります。';if(!data||(!data.staff.length&&!data.storeMonthly.months.length)){const p=add(body,'div','empty');add(p,'strong','','実績を取り込んでください');add(p,'p','muted','数字は一般公開されず、この端末だけに保存されます。');return}if(tab==='store')renderStore();else renderStaff()}
 function monthlyTrend(title,rows,series){const p=fold($('body'),title);const wrap=add(p,'div','tablewrap');const t=add(wrap,'table','table');const h=add(t,'thead'),hr=add(h,'tr');['月',...series.map(x=>x[0])].forEach(x=>add(hr,'th','',x));const body=add(t,'tbody');for(const row of rows){const tr=add(body,'tr');add(tr,'td','',row.month+'月');for(const [label,key,format] of series){const value=typeof key==='function'?key(row):row[key];add(tr,'td','',value==null?'未登録':format==='yen'?yen(value):format==='pct'?pct(value):num(value)+'名');}}}
-function renderStore(){const m=$('period').value,rows=data.storeMonthly.months.filter(r=>m==='all'||r.month===Number(m));if(!rows.length)return;const aggregate=m==='all',sum=k=>total(rows,k),v=k=>aggregate?sum(k):rows[0][k],c=add($('body'),'div','metrics');const yoy=v('prevSales')?100*v('sales')/v('prevSales'):null;
+function renderStore(){const m=$('period').value,rows=data.storeMonthly.months.filter(r=>m==='all'||r.month===Number(m));if(!rows.length)return;const aggregate=m==='all',sum=k=>rows.every(r=>r[k]!=null)?total(rows,k):null,v=k=>aggregate?sum(k):rows[0][k],c=add($('body'),'div','metrics');const yoy=v('prevSales')?100*v('sales')/v('prevSales'):null;
 metric(c,'総売上',yen(v('sales')),'前年同期間比 '+pct(yoy),true);metric(c,'技術売上',yen(v('technical')),'前年 '+yen(v('prevTechnical')));metric(c,'店販売上',yen(v('retail')),'店販比率 '+pct(v('sales')&&v('retail')!=null?v('retail')/v('sales')*100:null));metric(c,'技術客数',num(v('customers'))+'名','新規 '+num(v('newCustomers'))+'名');
 const ds=add(fold($('body'),'客単価・生産性の詳細'),'div','detailgrid');for(const [l,val] of [['総客単価',yen(aggregate?v('sales')/v('customers'):rows[0].ticket)],['技術客単価',yen(aggregate?v('technical')/v('customers'):rows[0].technicalTicket)],['次回予約率',pct(avg(rows,'reservation'))],['技術生産性',yen(avg(rows,'productivityTechnical'))],['総売生産性',yen(avg(rows,'productivityTotal'))],['1日平均人数',num(avg(rows,'dailyFte'))+'名']]){const x=add(ds,'div','detail');add(x,'small','',l);add(x,'b','',val)}
-const goals=add($('body'),'div','detailgrid');const values=[['店販比率',v('sales')&&v('retail')!=null?100*v('retail')/v('sales'):null,10,'%'],['技術客単価',v('customers')?v('technical')/v('customers'):null,12000,'円'],['次回予約率',avg(rows,'reservation'),60,'%']];for(const [l,value,target,unit] of values){const e=add(goals,'div','detail');e.style.borderLeft=value!=null&&value>=target?'4px solid #598c6b':'4px solid #ba835c';add(e,'small','',l+'｜目標 '+(unit==='円'?yen(target):pct(target)));add(e,'b','',value==null?'—':unit==='円'?yen(value):pct(value));add(e,'small','',value==null?'データなし':(value>=target?'達成':'未達')+'・差 '+(unit==='円'?yen(value-target):(value-target).toFixed(1)+'pt'));}const p=panel('店舗の月別売上推移');bars(p,data.storeMonthly.months,'sales');monthlyTrend('店舗KPIの月別推移',data.storeMonthly.months,[['総売上','sales','yen'],['技術売上','technical','yen'],['店販','retail','yen'],['客数','customers','num'],['新規','newCustomers','num'],['次回予約','reservation','pct'],['前年同月比',r=>r.prevSales?100*r.sales/r.prevSales:null,'pct']]);
+const goals=add($('body'),'div','detailgrid');const values=[['店販比率',v('sales')&&v('retail')!=null?100*v('retail')/v('sales'):null,10,'%'],['技術客単価',v('customers')?v('technical')/v('customers'):null,12000,'円'],['次回予約率',avg(rows,'reservation'),70,'%']];for(const [l,value,target,unit] of values){const e=add(goals,'div','detail');e.style.borderLeft=value!=null&&value>=target?'4px solid #598c6b':'4px solid #ba835c';add(e,'small','',l+'｜目標 '+(unit==='円'?yen(target):pct(target)));add(e,'b','',value==null?'—':unit==='円'?yen(value):pct(value));add(e,'small','',value==null?'データなし':(value>=target?'達成':'未達')+'・差 '+(unit==='円'?yen(value-target):(value-target).toFixed(1)+'pt'));}const p=panel('店舗の月別売上推移');bars(p,data.storeMonthly.months,'sales');monthlyTrend('店舗KPIの月別推移',data.storeMonthly.months,[['総売上','sales','yen'],['技術売上','technical','yen'],['店販','retail','yen'],['客数','customers','num'],['新規','newCustomers','num'],['次回予約','reservation','pct'],['前年同月比',r=>r.prevSales?100*r.sales/r.prevSales:null,'pct']]);
 const x=fold($('body'),'選択月の詳細・前年比');table(x,['月','総売上','前年','前年比','技術','店販','客数','新規','次回予約'],rows.map(r=>[r.month+'月',yen(r.sales),yen(r.prevSales),pct(r.prevSales?100*r.sales/r.prevSales:null),yen(r.technical),yen(r.retail),num(r.customers),num(r.newCustomers),pct(r.reservation)]));
-const n=add($('body'),'p','notice','店舗データは月末締めです。未登録月は表示しません。生産性・次回予約率の累計欄は月別値の単純平均です。')}
-function renderStaff(){
+renderStoreAnalytics(rows);
+ const n=add($('body'),'p','notice','店舗データは月末締めです。未登録月は表示しません。生産性・次回予約率の累計欄は月別値の単純平均です。')}
+function renderStoreAnalytics(selected){
+  const store=$('store-select').value,monthSet=new Set(selected.map(r=>r.month));
+  const all=data.storeMonthly.months,cutoff=Math.max(...monthSet),ytd=all.filter(r=>r.month<=cutoff),ytdMonths=new Set(ytd.map(r=>r.month));
+  const hist=y=>C.project(database,store,y).storeMonthly.months;
+  const complete=(rs,k)=>rs.length>0&&rs.every(r=>Number.isFinite(r[k]))?total(rs,k):null;
+  const ratio=(a,b)=>a!=null&&b>0?a/b:null;
+  const pct100=x=>x==null?null:x*100;
+  const mean=(rs,k)=>complete(rs,k)==null?null:avg(rs,k);
+  const signed=(x,fmt)=>x==null?'—':(x>=0?'+':'−')+fmt(Math.abs(x));
+  const change=(a,b)=>a!=null&&b>0?100*(a/b-1):null;
+  const diff=(a,b)=>a!=null&&b!=null?a-b:null;
+  const summarize=rs=>{
+   const s=complete(rs,'sales'),t=complete(rs,'technical'),r=complete(rs,'retail'),c=complete(rs,'customers');
+   return {s,t,r,c,ticket:ratio(t,c),retailRatio:pct100(ratio(r,s)),productivity:mean(rs,'productivityTechnical'),fte:mean(rs,'dailyFte'),reserve:mean(rs,'reservation')};
+  };
+  const p=panel('経営分析｜同期間比較');
+  add(p,'p','muted','各年の同じ登録月のみ比較。未登録月がある年は未登録と表示します。客単価・店販比率は合計から再計算します。');
+  const years=[...new Set(database.records.filter(r=>r.store===store&&r.staff===null&&r.year<=data.year).map(r=>r.year))].sort((a,b)=>b-a).slice(0,4);
+  table(p,['年','総売上','技術','店販','客数','技術単価','店販比率','技術生産性','平均人数','次回予約'],years.map(y=>{
+   const rs=hist(y).filter(r=>ytdMonths.has(r.month)),label=y+'年 '+ytd.length+'か月';
+   if(rs.length!==ytd.length)return [label,...Array(9).fill('未登録')];
+   const x=summarize(rs);return [label,yen(x.s),yen(x.t),yen(x.r),num(x.c),yen(x.ticket),pct(x.retailRatio),yen(x.productivity),x.fte==null?'—':x.fte.toFixed(2),pct(x.reserve)];
+  }));
+  const prior=hist(data.year-1).filter(r=>monthSet.has(r.month)),a=summarize(selected),b=prior.length===selected.length?summarize(prior):null;
+  const d=panel('売上増減要因・人員効率');
+  if(b){
+   const customerEffect=a.c!=null&&b.c!=null&&b.ticket!=null?(a.c-b.c)*b.ticket:null;
+   const ticketEffect=a.c!=null&&a.ticket!=null&&b.ticket!=null?a.c*(a.ticket-b.ticket):null;
+   table(d,['項目','当期','前年同期間','増減'],[
+    ['技術客数',num(a.c),num(b.c),signed(diff(a.c,b.c),num)],
+    ['技術客単価',yen(a.ticket),yen(b.ticket),signed(diff(a.ticket,b.ticket),yen)],
+    ['技術売上',yen(a.t),yen(b.t),signed(diff(a.t,b.t),yen)],
+    ['店販売上',yen(a.r),yen(b.r),signed(diff(a.r,b.r),yen)],
+    ['1日平均人数',a.fte==null?'—':a.fte.toFixed(2),b.fte==null?'—':b.fte.toFixed(2),signed(change(a.fte,b.fte),pct)],
+    ['技術生産性',yen(a.productivity),yen(b.productivity),signed(change(a.productivity,b.productivity),pct)]
+   ]);
+   add(d,'p','notice','技術売上増減の内訳：客数要因 '+signed(customerEffect,yen)+' ／ 単価要因 '+signed(ticketEffect,yen)+'。算術分解であり、施策の因果効果ではありません。');
+  }else add(d,'p','muted','前年の同期間の記録が不足しています。');
+  const targets=panel('目標達成までの差');
+  const technicalGap=a.c!=null&&a.t!=null?Math.max(0,12000*a.c-a.t):null;
+  const retailGap=a.t!=null&&a.r!=null?Math.max(0,a.t*0.1/0.9-a.r):null;
+  table(targets,['KPI','実績','目標','不足'],[
+   ['技術客単価',yen(a.ticket),yen(12000),yen(technicalGap)],
+   ['店販比率',pct(a.retailRatio),'10%',yen(retailGap)],
+   ['次回予約率',pct(a.reserve),'70%',a.reserve==null?'—':Math.max(0,70-a.reserve).toFixed(1)+'pt']
+  ]);
+  add(targets,'p','muted','不足金額は技術客数・技術売上を固定した試算。予約率・生産性の複数月比較は月別単純平均です。');
+  const fields=[['新規','retentionNew'],['新再','retentionNewReturn'],['再来','retentionRepeat'],['常連','retentionRegular'],['リターン','retentionReturn'],['累計','retentionCumulative']];
+  const ret=panel('顧客区分別 再来店率');
+  table(ret,['顧客区分','当期','前年同期間','差'],fields.map(([label,k])=>{
+   const now=mean(selected,k),prev=prior.length===selected.length?mean(prior,k):null;
+   return [label,pct(now),pct(prev),now!=null&&prev!=null?signed(now-prev,v=>v.toFixed(1)+'pt'):'—'];
+  }));
+  monthlyTrend('顧客区分別の月別推移',all,fields.map(([label,k])=>[label,k,'pct']));
+  add(ret,'p','muted','元資料の分類で表示。分母がないため複数月は単純平均で、未登録はゼロにしません。');
+ }
+ function renderStaff(){
  const root=$('body'),personData=data.staff;
  if(!personData.length){add(root,'p','empty','スタッフデータがありません');return;}
  if(data.accessMode==='personal'||!personData.some(x=>x.name===staff))staff=personData[0].name;
@@ -116,7 +173,7 @@ function renderStaff(){
    const kpiItems=[
     ['指名技術客単価',customers&&amount!=null?amount/customers:null,12000,'yen'],
     ['店販比率',v('total')>0&&v('retail')!=null?100*v('retail')/v('total'):null,10,'pct'],
-    ['次回予約率',year?null:selected?.reservation??null,60,'pct']
+    ['次回予約率',year?null:selected?.reservation??null,70,'pct']
    ];
    for(const [name,value,target,unit] of kpiItems){
     const line=add(score,'div','score-row');
@@ -224,7 +281,7 @@ function renderStaff(){
   const suggestions=[];
   if(ratio!=null&&ratio<10)suggestions.push({id:'retail',label:'店販比率',value:pct(ratio),target:'10%',action:'使用商品の説明とホームケア提案を行う'});
   if(ticket!=null&&ticket<12000)suggestions.push({id:'ticket',label:'指名技術客単価',value:yen(ticket),target:'¥12,000',action:'お客様の悩みに合わせて追加メニューを提案する'});
-  if(reserve!=null&&reserve<60)suggestions.push({id:'reserve',label:'次回予約率',value:pct(reserve),target:'60%',action:'次回来店の時期を具体的に案内する'});
+  if(reserve!=null&&reserve<70)suggestions.push({id:'reserve',label:'次回予約率',value:pct(reserve),target:'70%',action:'次回来店の時期を具体的に案内する'});
   if(!suggestions.length)add(coaching,'p','coach-good','設定済みの共通KPIは達成、または未登録です。次月の維持・改善テーマを設定しましょう。');
   else{const best=suggestions[0];add(coaching,'div','coach-focus','改善候補：'+best.label+' '+best.value+' ／ 目標 '+best.target);add(coaching,'p','',best.action);}
   const goalBox=add(coaching,'div','coach-goal');

@@ -28,6 +28,18 @@
      for(let col=1;col<=12;col++)set(y,month(header[col]),null,k,row[col],['reservation','retailRatio','retentionCumulative'].includes(k));
     }
     if(!seen.has('sales'))throw Error(title+'に総売の行がありません');
+    const retentionLabels={'新規':'retentionNew','新再':'retentionNewReturn','再来':'retentionRepeat','常連':'retentionRegular','リターン':'retentionReturn','累計':'retentionCumulative'};
+    const start=rows.findIndex(r=>norm(r[0])==='再来店率'||norm(r[0])==='再来率');
+    if(start>=0){
+     const months=rows[start];
+     for(let c=1;c<=12;c++)if(month(months[c])!==c)throw Error(title+'の再来店率の月見出しが不正です');
+     const retSeen=new Set();
+     for(let j=start+1;j<rows.length;j++){
+      const k=retentionLabels[norm(rows[j][0])];if(!k)break;
+      if(retSeen.has(k))throw Error(title+'の再来店率が重複しています：'+k);retSeen.add(k);
+      for(let c=1;c<=12;c++)if(C.own(map.get([store,y,c,'_store'].join('|'))?.values||{},'sales'))set(y,c,null,k,rows[j][c],true);
+     }
+    }
    }else{
     for(let i=0;i<rows.length;i++){
      const name=norm(rows[i][0]);if(!names.has(name))continue;
