@@ -26,13 +26,18 @@ async function main(){
  for(const r of recipients){if(!Object.hasOwn(manifests,r.keyId))throw Error('Missing manifest verification');if(manifests[r.keyId]!==null)S.checkManifest(manifests[r.keyId],r.keyId);}
  fs.mkdirSync(out,{recursive:true,mode:0o700});const temp=fs.mkdtempSync(path.join(out,'.public-inputs-'));
  try{
+  const reports=[];
   for(const r of recipients){
    const pub=path.join(temp,'public.json'),manifest=path.join(temp,'manifest.json');fs.writeFileSync(pub,JSON.stringify(r.publicKey));
    const params=[path.join(__dirname,'prepare-sync.cjs'),'--public',pub,'--store',r.store,'--scope',r.scope,'--out',path.join(out,'sync',r.keyId)];
    if(manifests[r.keyId]!==null){fs.writeFileSync(manifest,JSON.stringify(manifests[r.keyId]));params.push('--manifest',manifest);}
    const result=cp.spawnSync(process.execPath,[...params,...files],{encoding:'utf8'});
-   if(result.status!==0)throw Error('Team preparation failed; publish nothing. '+result.stderr);process.stdout.write(result.stdout);
+   if(result.status!==0)throw Error('Team preparation failed; publish nothing. '+result.stderr);
+   const report=JSON.parse(result.stdout);if(report.keyId!==r.keyId||!report.coverage||report.sources?.length!==files.length)throw Error('Team report incomplete; publish nothing');
+   if(reports.length&&JSON.stringify([report.coverage,report.sources])!==JSON.stringify([reports[0].coverage,reports[0].sources]))throw Error('Team coverage mismatch; publish nothing');
+   reports.push(report);
   }
+  for(const report of reports)console.log(JSON.stringify(report));
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 }
 module.exports={validate};if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1});
